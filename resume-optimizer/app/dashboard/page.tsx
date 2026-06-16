@@ -20,52 +20,49 @@ export default function DashboardPage() {
   const [result, setResult] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleOptimize = useCallback(() => {
+  const handleOptimize = useCallback(async () => {
     if (!resume.trim() || !jd.trim()) return;
 
     setIsLoading(true);
     setHasStarted(true);
     setResult("");
+    setError(null);
 
-    // 模拟流式输出（后续替换为真实 AI SDK 调用）
-    const mockResponse = `## 简历优化报告
+    try {
+      const response = await fetch("/api/optimize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resume, jd }),
+      });
 
-### 1. 关键词匹配分析
-
-根据职位描述，以下是建议补充的关键词：
-- **React / Next.js**：你的简历中提到了前端开发，但未明确提及 React 生态
-- **TypeScript**：JD 中明确要求，建议在技能栏中前置
-- **性能优化**：可补充具体的优化案例和数据指标
-
-### 2. 结构优化建议
-
-| 原内容 | 优化建议 |
-|--------|----------|
-| "负责前端开发" | "主导前端架构设计，支持日活 10w+ 用户" |
-| "使用 Vue 开发" | "基于 Vue 3 + TypeScript 重构核心模块，首屏加载提升 40%" |
-
-### 3. 项目经历量化
-
-建议将项目成果用数据表达：
-- 将 "提升了网站速度" 改为 "通过代码分割和懒加载，LCP 从 2.8s 降至 1.2s"
-- 增加具体的团队规模、项目周期信息
-
----
-
-*💡 提示：以上分析基于你提供的职位描述，实际面试时建议准备对应案例的详细阐述。*`;
-
-    let index = 0;
-    const interval = setInterval(() => {
-      index += 3;
-      if (index >= mockResponse.length) {
-        setResult(mockResponse);
-        clearInterval(interval);
-        setIsLoading(false);
-      } else {
-        setResult(mockResponse.slice(0, index));
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || `请求失败: ${response.status}`);
       }
-    }, 15);
+
+      const reader = response.body?.getReader();
+      if (!reader) {
+        throw new Error("无法读取响应流");
+      }
+
+      const decoder = new TextDecoder();
+      let done = false;
+
+      while (!done) {
+        const { value, done: streamDone } = await reader.read();
+        done = streamDone;
+        if (value) {
+          const chunk = decoder.decode(value, { stream: !done });
+          setResult((prev) => prev + chunk);
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsLoading(false);
+    }
   }, [resume, jd]);
 
   return (
@@ -157,7 +154,15 @@ export default function DashboardPage() {
               <Sparkles className="h-5 w-5 text-primary" />
               <h2 className="text-xl font-semibold">优化结果</h2>
             </div>
-            <StreamingResult content={result} isLoading={isLoading} />
+
+            {error ? (
+              <div className="rounded-xl border border-destructive/50 bg-destructive/10 p-6 text-destructive">
+                <p className="font-medium">请求出错</p>
+                <p className="text-sm mt-1">{error}</p>
+              </div>
+            ) : (
+              <StreamingResult content={result} isLoading={isLoading} />
+            )}
           </div>
         )}
       </main>

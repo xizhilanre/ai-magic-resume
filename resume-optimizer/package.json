@@ -9,6 +9,8 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@ai-sdk/openai": "^3.0.71",
+    "@ai-sdk/react": "^3.0.208",
     "@base-ui/react": "^1.5.0",
     "ai": "^6.0.205",
     "class-variance-authority": "^0.7.1",
